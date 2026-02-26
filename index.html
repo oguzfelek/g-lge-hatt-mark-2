@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GÖLGE HATTI MARK 2</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        body { 
+            background: #000; color: #00ff41; 
+            font-family: 'Courier New', monospace; 
+            margin: 0; padding: 20px;
+            display: flex; justify-content: center;
+        }
+        canvas { position: fixed; top: 0; left: 0; z-index: -1; pointer-events: none; }
+        
+        .terminal { 
+            background: rgba(10, 10, 10, 0.95); 
+            border: 2px solid #00ff41; 
+            padding: 20px; width: 100%; max-width: 550px; 
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.4);
+            border-radius: 8px; position: relative;
+            min-height: 400px; display: flex; flex-direction: column;
+        }
+
+        #messages { 
+            height: 300px; overflow-y: auto; 
+            border: 1px solid #004411; background: rgba(0, 5, 0, 0.9);
+            padding: 10px; margin: 10px 0; font-size: 14px;
+            position: relative;
+        }
+
+        /* Şeffaf İmza / Watermark */
+        .watermark {
+            position: absolute; bottom: 10px; right: 10px;
+            font-size: 12px; color: rgba(0, 255, 65, 0.15);
+            pointer-events: none; user-select: none;
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+
+        input { 
+            background: #000; border: 1px solid #00ff41; 
+            color: #00ff41; padding: 15px; width: calc(100% - 32px); 
+            margin-bottom: 10px; outline: none; border-radius: 5px;
+        }
+
+        .btn { 
+            background: #00ff41; color: #000; border: none; 
+            padding: 15px; width: 100%; font-weight: bold; 
+            cursor: pointer; text-transform: uppercase;
+            border-radius: 5px; transition: 0.2s;
+        }
+        .btn:active { transform: scale(0.98); background: #00cc33; }
+        
+        .btn-connect { background: #008822; color: #fff; margin-bottom: 15px; }
+
+        .hidden { display: none !important; }
+        .user-tag { color: #ff00ff; }
+        .my-tag { color: #00ff41; }
+    </style>
+</head>
+<body>
+
+<canvas id="matrix"></canvas>
+
+<div class="terminal">
+    <h2 style="text-align: center; letter-spacing: 3px;">// GÖLGE HATTI MARK 2 _</h2>
+
+    <div id="setup-step">
+        <p style="font-size: 12px;">> SİSTEME SIZMAK İÇİN KİMLİK GİRİN:</p>
+        <input type="text" id="my-id" placeholder="Kod Adınız...">
+        <button class="btn" onclick="baslat()">SİSTEMİ AKTİF ET</button>
+    </div>
+
+    <div id="chat-area" class="hidden">
+        <div style="font-size: 11px; color: #888; margin-bottom: 5px;">
+            OPERATÖR: <span id="display-id" style="color:#00ff41"></span>
+        </div>
+        
+        <div id="messages">
+            <div class="watermark">YARATICI: OĞUZ FELEK</div>
+        </div>
+
+        <input type="text" id="peer-id" placeholder="Bağlanılacak Hedef ID...">
+        <button class="btn btn-connect" onclick="baglan()">HATTA EKLE</button>
+        
+        <input type="text" id="msg" placeholder="Mesajınızı yazın..." onkeypress="if(event.key==='Enter') gonder()">
+        <button class="btn" onclick="gonder()">MESAJI GÖNDER</button>
+    </div>
+</div>
+
+<script>
+    let peer = null;
+    let connections = {};
+
+    function baslat() {
+        const id = document.getElementById('my-id').value.trim();
+        if (!id) return;
+
+        peer = new Peer(id);
+        
+        peer.on('open', (assignedId) => {
+            document.getElementById('setup-step').classList.add('hidden');
+            document.getElementById('chat-area').classList.remove('hidden');
+            document.getElementById('display-id').innerText = assignedId;
+            mesajGoster("SİSTEM", "Bağlantı başarılı. Güvenli hat üzerinden yazışabilirsiniz.", "color:#888");
+        });
+
+        peer.on('connection', (conn) => {
+            setupConn(conn);
+        });
+
+        peer.on('error', (err) => {
+            if(err.type === 'id-taken') alert("Bu kod adı zaten kullanımda!");
+            else alert("Sistem Hatası: " + err.type);
+        });
+    }
+
+    function baglan() {
+        const targetId = document.getElementById('peer-id').value.trim();
+        if (!targetId || connections[targetId]) return;
+        const conn = peer.connect(targetId);
+        setupConn(conn);
+    }
+
+    function setupConn(conn) {
+        conn.on('open', () => {
+            connections[conn.peer] = conn;
+            mesajGoster("SİSTEM", conn.peer + " hatta sızdı.", "color:#888");
+        });
+        conn.on('data', (data) => mesajGoster(data.sender, data.text, "color:#ff00ff"));
+        conn.on('close', () => {
+            delete connections[conn.peer];
+            mesajGoster("SİSTEM", "Bir bağlantı koptu.", "color:#888");
+        });
+    }
+
+    function gonder() {
+        const input = document.getElementById('msg');
+        const myName = document.getElementById('my-id').value;
+        if (!input.value) return;
+
+        mesajGoster("Sen", input.value, "color:#00ff41");
+
+        Object.values(connections).forEach(c => {
+            if (c.open) c.send({ sender: myName, text: input.value });
+        });
+        input.value = "";
+    }
+
+    function mesajGoster(u, m, s="") {
+        const area = document.getElementById('messages');
+        const div = document.createElement('div');
+        div.innerHTML = `<b style="${s}">[${u}]:</b> ${m}`;
+        area.appendChild(div);
+        area.scrollTop = area.scrollHeight;
+    }
+
+    // MATRIX BACKGROUND SCRIPT
+    const cvs = document.getElementById('matrix');
+    const ctx = cvs.getContext('2d');
+    cvs.width = window.innerWidth; cvs.height = window.innerHeight;
+    const chars = "01".split("");
+    const drops = Array(Math.floor(cvs.width/15)).fill(1);
+    function draw() {
+        ctx.fillStyle = "rgba(0,0,0,0.05)"; ctx.fillRect(0,0,cvs.width,cvs.height);
+        ctx.fillStyle = "#003300"; ctx.font = "15px monospace";
+        drops.forEach((y, i) => {
+            const text = chars[Math.floor(Math.random()*chars.length)];
+            ctx.fillText(text, i*15, y*15);
+            if(y*15 > cvs.height && Math.random() > 0.975) drops[i] = 0;
+            drops[i]++;
+        });
+    }
+    setInterval(draw, 50);
+</script>
+</body>
+</html>
